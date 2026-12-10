@@ -1,121 +1,185 @@
-const byId = id => document.getElementById(id);
-const key = "aict-supply-room-v1";
-const samples = [
-  { name: "Graph notebooks", quantity: 24 },
-  { name: "Whiteboard markers", quantity: 4 },
-  { name: "USB cables", quantity: 12 },
-  { name: "Binder clips", quantity: 35 },
-  { name: "Drawing rulers", quantity: 0 }
-];
-let products = loadProducts();
-let editing = -1;
+const places = ["Shop Floor", "Storage Room", "Cold Room"];
+const storageKey = "stem-and-shelf-v1";
+let products = sampleProducts;
+let transactions = [];
+let storedText;
 
-function loadProducts() {
+function field(id) {
+  return document.getElementById(id);
+}
+
+function load() {
   try {
-    const saved = localStorage.getItem(key);
-    if (saved === null) return samples;
-    const list = JSON.parse(saved);
-    if (Array.isArray(list) && list.every(p => p && typeof p.name === "string" &&
-        Number.isInteger(p.quantity) && p.quantity >= 0 && p.quantity <= 99999)) return list;
-  } catch {
-    // The browser may block storage for local files.
-  }
-  byId("message").textContent = "Saved inventory is unavailable. Showing sample products.";
-  return samples;
-}
-
-function saveProducts(message) {
-  try {
-    localStorage.setItem(key, JSON.stringify(products));
-  } catch {
-    message += " Changes are available for this session only.";
-  }
-  byId("message").textContent = message;
-  render();
-}
-
-function actionButton(label, handler) {
-  const button = document.createElement("button");
-  button.textContent = label;
-  button.addEventListener("click", handler);
-  return button;
-}
-
-function render() {
-  const rows = byId("rows");
-  rows.replaceChildren();
-  const search = byId("search").value.trim().toLowerCase();
-  let units = 0;
-  let low = 0;
-  products.forEach((product, index) => {
-    units += product.quantity;
-    if (product.quantity <= 5) low++;
-    if (!product.name.toLowerCase().includes(search)) return;
-    const row = rows.insertRow();
-    row.insertCell().textContent = product.name;
-    row.insertCell().textContent = product.quantity;
-    const badge = document.createElement("span");
-    badge.className = "badge";
-    badge.textContent = "In stock";
-    if (product.quantity <= 5) {
-      badge.classList.add("low");
-      badge.textContent = product.quantity === 0 ? "Out of stock" : "Low stock";
+    storedText = localStorage.getItem(storageKey);
+    if (storedText) {
+      const saved = JSON.parse(storedText);
+      products = saved.products;
+      transactions = saved.transactions;
     }
-    row.insertCell().append(badge);
-    row.insertCell().append(actionButton("Edit", () => editProduct(index)),
-      actionButton("Remove", () => removeProduct(index)));
-  });
-  byId("summary").textContent = products.length + " products  ·  " + units + " total units  ·  " + low + " at or below 5 units";
-  byId("empty").hidden = rows.rows.length > 0;
+  } catch {
+    field("summary").textContent = "Browser storage could not be opened.";
+    return false;
+  }
+  return true;
 }
 
-function editProduct(index) {
-  editing = index;
-  byId("name").value = products[index].name;
-  byId("quantity").value = products[index].quantity;
-  byId("form-title").textContent = "Edit product";
-  byId("submit").textContent = "Save changes";
-  byId("cancel").hidden = false;
-  byId("name").focus();
+function total(product) {
+  return product.stock[0] + product.stock[1] + product.stock[2];
 }
 
-function resetForm() {
-  editing = -1;
-  byId("product-form").reset();
-  byId("form-title").textContent = "Add product";
-  byId("submit").textContent = "Add product";
-  byId("cancel").hidden = true;
+function reorderLevel(product) {
+  if (product.reorder === undefined) return 5;
+  return product.reorder;
 }
 
-function removeProduct(index) {
-  if (!confirm("Remove " + products[index].name + "?")) return;
-  products.splice(index, 1);
-  if (editing === index) resetForm();
-  if (editing > index) editing--;
-  saveProducts("Product removed.");
+function addRow(body, values) {
+  const row = body.insertRow();
+  for (const value of values) {
+    row.insertCell().textContent = value;
+  }
+  return row;
 }
 
-function submitProduct(event) {
+function showStock() {
+  const body = field("rows");
+  body.replaceChildren();
+  const search = field("search").value.trim().toLowerCase();
+  const location = places.indexOf(field("filter").value);
+  let units = 0;
+  for (const p of products) {
+    const count = total(p);
+    units += count;
+    const low = count <= reorderLevel(p);
+    const details = (p.name + " " + p.sku + " " + p.code).toLowerCase();
+    if (!details.includes(search)) continue;
+    if (location >= 0 && p.stock[location] === 0) continue;
+    const row = addRow(body, [p.name, p.sku, p.code, p.category, p.stock[0], p.stock[1], p.stock[2], count]);
+    if (low) {
+      row.cells[7].className = "low";
+      row.cells[7].textContent = count + " · Low";
+    }
+  }
+  field("summary").textContent = products.length + " products · " + units + " units across three locations";
+  field("count").textContent = body.rows.length + " matching products";
+}
+
+function addChoice(p) {
+  for (const id of ["item", "labelItem"]) {
+    field(id).add(new Option(p.name + " · " + p.sku, p.sku));
+  }
+}
+
+function findItem(sku) {
+  for (const p of products) {
+    if (p.sku === sku) return p;
+  }
+}
+
+function showHistory() {
+  const body = field("log");
+  body.replaceChildren();
+  for (const entry of transactions) {
+    const item = findItem(entry.sku);
+    addRow(body, [new Date(entry.date).toLocaleString(), entry.type, item.name + " · " + item.sku, entry.place, entry.quantity]);
+  }
+  field("noHistory").hidden = body.rows.length > 0;
+}
+
+function showLabel() {
+  const item = findItem(field("labelItem").value);
+  field("labelName").textContent = item.name;
+  field("labelSku").textContent = "SKU " + item.sku;
+  field("labelCode").textContent = "Item code " + item.code;
+  drawBarcode(item.sku);
+}
+
+function record(item, type, place, quantity, message) {
+  const entry = { date: new Date().toISOString(), type, sku: item.sku, place, quantity };
+  transactions.unshift(entry);
+  try {
+    if (localStorage.getItem(storageKey) !== storedText) {
+      field(message).textContent = "Inventory changed in another tab. Reload before saving.";
+      transactions.shift();
+      return false;
+    }
+    const next = JSON.stringify({ products, transactions });
+    localStorage.setItem(storageKey, next);
+    storedText = next;
+  } catch {
+    transactions.shift();
+    field(message).textContent = "Could not save. Check browser storage and try again.";
+    return false;
+  }
+  showStock();
+  showHistory();
+  field(message).textContent = type + " saved for " + item.name + ".";
+  return true;
+}
+
+function addProduct(event) {
   event.preventDefault();
-  const name = byId("name").value.trim();
-  const quantity = byId("quantity").valueAsNumber;
-  if (!name || !Number.isInteger(quantity) || quantity < 0 || quantity > 99999) {
-    byId("message").textContent = "Enter a name and a whole quantity from 0 to 99999.";
+  const name = field("name").value.trim();
+  const sku = field("sku").value;
+  const code = field("code").value.trim().toUpperCase();
+  if (!name || !code) {
+    field("addMsg").textContent = "Enter a product name and item code.";
     return;
   }
-  if (products.some((p, i) => i !== editing && p.name.toLowerCase() === name.toLowerCase())) {
-    byId("message").textContent = "This product already exists. Edit its quantity in the register.";
+  for (const p of products) {
+    if (p.sku === sku || p.code === code || p.code === sku || p.sku === code || code === sku) {
+      field("addMsg").textContent = "Use different, unused identifiers for SKU and item code.";
+      return;
+    }
+  }
+  const quantity = Number(field("initial").value);
+  const reorder = Number(field("reorder").value || 5);
+  const item = { name, sku, code, category: field("category").value, stock: [0, 0, 0], reorder };
+  const location = field("start").selectedIndex;
+  item.stock[location] = quantity;
+  products.push(item);
+  if (!record(item, "New Product", places[location], quantity, "addMsg")) {
+    products.pop();
     return;
   }
-  const message = editing === -1 ? "Product added." : "Changes saved.";
-  if (editing === -1) products.push({ name, quantity });
-  else products[editing] = { name, quantity };
-  resetForm();
-  byId("search").value = "";
-  saveProducts(message);
+  addChoice(item);
+  field("item").value = sku;
+  field("labelItem").value = sku;
+  showLabel();
+  field("add").reset();
 }
 
-byId("search").addEventListener("input", render);
-byId("product-form").addEventListener("submit", submitProduct);
-byId("cancel").addEventListener("click", resetForm);
-render();
+function moveStock(event) {
+  event.preventDefault();
+  const item = findItem(field("item").value);
+  const location = field("place").selectedIndex;
+  const quantity = field("amount").valueAsNumber;
+  const type = field("type").value;
+  const before = item.stock[location];
+  let after = before + quantity;
+  if (type === "Damaged") after = before - quantity;
+  if (after < 0 || after > 9999) {
+    field("moveMsg").textContent = "This location has " + before + " units. Its balance must stay between 0 and 9999.";
+    return;
+  }
+  item.stock[location] = after;
+  if (!record(item, type, places[location], quantity, "moveMsg")) {
+    item.stock[location] = before;
+    return;
+  }
+  field("amount").value = "";
+}
+
+if (load()) {
+  for (const item of products) addChoice(item);
+  showStock();
+  showHistory();
+  showLabel();
+  field("search").oninput = showStock;
+  field("filter").onchange = showStock;
+  field("labelItem").onchange = showLabel;
+  field("print").onclick = () => window.print();
+  field("add").onsubmit = addProduct;
+  field("move").onsubmit = moveStock;
+} else {
+  for (const button of document.querySelectorAll("button")) button.disabled = true;
+}

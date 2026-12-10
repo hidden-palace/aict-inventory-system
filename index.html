@@ -3,38 +3,60 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Supply Room | Inventory</title>
+  <title>Stem &amp; Shelf | Flower shop inventory</title>
   <link rel="stylesheet" href="style.css">
-  <script src="inventory.js" defer></script>
+  <script defer src="data.js"></script>
+  <script defer src="barcode.js"></script>
+  <script defer src="inventory.js"></script>
 </head>
 <body>
-  <header><div class="brand"><span aria-hidden="true">▦</span> Supply Room</div><small>AICT / Semester 01</small></header>
-  <main>
-    <h1>Inventory register</h1>
-    <p class="summary" id="summary"></p>
-    <div class="layout">
-      <section aria-labelledby="list-title">
-        <div class="toolbar"><h2 id="list-title">Products</h2><input id="search" type="search" aria-label="Search products by name" placeholder="Search products…"></div>
-        <div class="scroll"><table>
-          <thead><tr><th>Product</th><th>Units</th><th>Stock status</th><th>Actions</th></tr></thead>
-          <tbody id="rows"></tbody>
-        </table></div>
-        <p id="empty" hidden>No products match this view.</p>
-      </section>
-      <section class="panel" aria-labelledby="form-title">
-        <h2 id="form-title">Add product</h2>
-        <form id="product-form">
-          <label for="name">Product name</label>
-          <input id="name" required maxlength="60" placeholder="e.g. Graph paper">
-          <label for="quantity">Quantity</label>
-          <input id="quantity" type="number" min="0" max="99999" step="1" required value="1">
-          <small>5 units or fewer counts as low stock.</small>
-          <button class="primary" id="submit">Add product</button>
-          <button type="button" id="cancel" hidden>Cancel edit</button>
-        </form>
-        <p role="status" id="message"></p>
-      </section>
+<header><strong>✿ &nbsp; Stem &amp; Shelf</strong><nav><a href="#register">Inventory</a><a href="#actions">Stock desk</a><a href="#history">History</a></nav></header>
+<main>
+  <h1>Flower shop inventory</h1>
+  <p id="summary"></p>
+  <section id="register">
+    <h2>Stock register</h2>
+    <div class="filters">
+      <label>Search inventory<input type="search" id="search" placeholder="Name, SKU or item code"></label>
+      <label>Stocked at<select id="filter"><option>All locations</option><option>Shop Floor</option><option>Storage Room</option><option>Cold Room</option></select></label>
     </div>
-  </main>
+    <div class="scroll" tabindex="0" aria-label="Scrollable inventory">
+      <table><thead><tr><th>Product</th><th>SKU</th><th>Item code</th><th>Category</th><th>Shop Floor</th><th>Storage Room</th><th>Cold Room</th><th>Total</th></tr></thead><tbody id="rows"></tbody></table>
+    </div>
+    <p id="count"></p>
+  </section>
+  <div class="cards" id="actions">
+    <section><h2>Receive or record damage</h2>
+      <form id="move">
+        <label>Product<select id="item"></select></label>
+        <label>Transaction<select id="type"><option>Received</option><option>Damaged</option></select></label>
+        <label>Location<select id="place"><option>Shop Floor</option><option>Storage Room</option><option>Cold Room</option></select></label>
+        <label>Quantity<input id="amount" type="number" min="1" max="9999" required></label>
+        <button>Record transaction</button>
+      </form><p id="moveMsg" role="status"></p>
+    </section>
+    <section><h2>New product</h2>
+      <form id="add">
+        <label>Product name<input id="name" required maxlength="60"></label>
+        <label>SKU (4–8 digits)<input id="sku" required pattern="[0-9]{4,8}" maxlength="8" inputmode="numeric"></label>
+        <label>Item code<input id="code" required maxlength="20"></label>
+        <label>Category<select id="category"><option>Cut flowers</option><option>Greenery</option><option>Vases</option><option>Wrapping</option><option>Supplies</option></select></label>
+        <label>Starting location<select id="start"><option>Shop Floor</option><option>Storage Room</option><option>Cold Room</option></select></label>
+        <label>Initial stock<input id="initial" type="number" min="0" max="9999" value="0"></label>
+        <label>Reorder level<input id="reorder" type="number" min="0" max="29997" value="5"></label>
+        <button>Add product</button>
+      </form><p id="addMsg" role="status"></p>
+    </section>
+    <section><h2>Product label</h2>
+      <label>Product<select id="labelItem"></select></label>
+      <div id="label"><strong id="labelName"></strong><svg id="bars" role="img" aria-label="Code 39 SKU barcode"></svg><div id="labelSku"></div><div id="labelCode"></div></div>
+      <button id="print">Print label</button>
+    </section>
+  </div>
+  <section id="history"><h2>Transaction history</h2>
+    <div class="scroll" tabindex="0" aria-label="Scrollable transaction history"><table><thead><tr><th>Date</th><th>Type</th><th>Item</th><th>Location</th><th>Quantity</th></tr></thead><tbody id="log"></tbody></table></div>
+    <p id="noHistory">Stock transactions will appear here.</p>
+  </section>
+</main>
 </body>
 </html>
